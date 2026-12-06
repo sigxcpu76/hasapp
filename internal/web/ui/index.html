@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HASApp — Solar &amp; BMS Drivers</title>
+<style>
+  :root {
+    --bg: #111418; --card: #1b2028; --border: #2c3340;
+    --text: #e6edf3; --muted: #8b949e; --accent: #38bdf8;
+    --ok: #22c55e; --err: #ef4444; --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--card); }
+  header h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); }
+  .dot.err { background: var(--err); }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  button { background: var(--accent); color: #04131c; border: 0; padding: 8px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.875rem; }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  button.danger { background: transparent; color: var(--err); border: 1px solid var(--err); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .dev-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .dev-title { font-size: 1.05rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .dev-meta { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+  .err-banner { background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; padding: 8px 10px; border-radius: 6px; font-size: 0.82rem; margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .metric { background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  .metric .label { font-size: 0.75rem; color: var(--muted); }
+  .metric .val { font-size: 1.15rem; font-weight: 600; margin-top: 4px; }
+  .controls { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .ctrl { display: flex; flex-direction: column; gap: 6px; background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  .ctrl label { font-size: 0.78rem; color: var(--muted); }
+  .ctrl-row { display: flex; gap: 6px; align-items: center; }
+  input, select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 0.875rem; width: 100%; }
+  dialog { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 20px; width: min(560px, 95vw); }
+  dialog.wide { width: min(760px, 96vw); max-height: 90vh; overflow-y: auto; }
+  dialog::backdrop { background: rgba(0,0,0,0.65); }
+  .cfg-section { margin-top: 16px; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; background: rgba(255,255,255,0.015); }
+  .cfg-section h4 { margin: 0 0 10px 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); }
+  .cfg-row { display: grid; grid-template-columns: 1fr 220px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid rgba(255,255,255,0.05); }
+  .cfg-row:first-of-type { border-top: 0; }
+  .cfg-row.dirty { background: rgba(56,189,248,0.08); margin: 0 -8px; padding: 8px; border-radius: 6px; }
+  .cfg-desc { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+  .cfg-cur { font-size: 0.72rem; color: var(--muted); margin-top: 3px; }
+  .cfg-msg-ok { font-size: 0.75rem; color: var(--ok); margin-top: 3px; }
+  .cfg-msg-err { font-size: 0.75rem; color: var(--err); margin-top: 3px; }
+  details.diag { margin-top: 12px; }
+  details.diag summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); user-select: none; padding: 4px 0; }
+  .ep-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; margin-top: 10px; }
+  .ep-table th, .ep-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .ep-table th { color: var(--muted); font-weight: 600; }
+  .ep-code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.74rem; background: var(--bg); padding: 2px 5px; border-radius: 4px; word-break: break-all; }
+  .badge { display: inline-block; font-size: 0.68rem; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+  .badge.rw { background: rgba(56,189,248,0.15); color: var(--accent); }
+  .badge.ro { background: rgba(139,148,158,0.15); color: var(--muted); }
+  .form-grid { display: grid; gap: 12px; margin-top: 12px; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+  .empty { text-align: center; padding: 48px 20px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>HASApp — Solar &amp; BMS Drivers</h1>
+  <div style="display:flex;gap:10px;align-items:center">
+    <span class="pill" id="mqtt-pill"><span class="dot" id="mqtt-dot"></span><span id="mqtt-label">MQTT</span></span>
+    <button class="secondary" id="btn-autodetect" onclick="runAutoDetect()">Auto-Detect</button>
+    <button onclick="openModal()">+ Add Device</button>
+  </div>
+</header>
+
+<main>
+  <div id="probe-results"></div>
+  <div id="devices"></div>
+</main>
+
+<dialog id="dev-modal">
+  <h3 id="modal-title" style="margin:0">Add Device</h3>
+  <form id="dev-form" class="form-grid" onsubmit="saveDevice(event)">
+    <div class="form-row">
+      <div class="field"><label>Device ID (slug)</label><input name="id" required pattern="[a-z0-9][a-z0-9_-]{0,63}" placeholder="deye_main"></div>
+      <div class="field"><label>Display Name</label><input name="name" required placeholder="Main Deye Inverter"></div>
+    </div>
+    <div class="field">
+      <label>Driver</label>
+      <select name="driver" id="driver-select" required onchange="onDriverChange()"></select>
+    </div>
+    <div class="form-row">
+      <div class="field">
+        <label>Connection Type</label>
+        <select name="conn_type" id="conn-type" onchange="onConnTypeChange()">
+          <option value="serial">Serial (RS485 / RS232 / USB)</option>
+          <option value="tcp">Modbus TCP (host:port)</option>
+          <option value="hidraw">USB-HID (/dev/hidraw*)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Poll Interval (sec)</label>
+        <input name="poll_interval_sec" type="number" min="1" max="300" value="5">
+      </div>
+    </div>
+    <div class="field">
+      <label>Address / Port
+        <button type="button" class="secondary" style="padding:2px 8px;font-size:0.72rem;margin-left:6px" onclick="refreshPorts()">Rescan Ports</button>
+        <button type="button" class="secondary" id="btn-probe-port" style="padding:2px 8px;font-size:0.72rem;margin-left:4px" onclick="probeSelectedPort()">Probe Port</button>
+      </label>
+      <input name="address" id="addr-input" list="port-list" required placeholder="/dev/serial/by-id/... or 192.168.1.50:502">
+      <datalist id="port-list"></datalist>
+    </div>
+    <div class="form-row" id="serial-opts">
+      <div class="field" id="field-baud"><label>Baud Rate</label><input name="baud_rate" type="number" value="9600"></div>
+      <div class="field" id="field-slave"><label>Slave / Unit ID</label><input name="slave_id" type="number" min="0" max="247" value="1"></div>
+    </div>
+    <div class="form-row" id="pi17-opts" style="display:none">
+      <div class="field"><label>SolarPower Socat Listen (optional)</label><input name="socat_listen" placeholder=":8765"></div>
+      <div class="field"><label>Solar Current Scale</label>
+        <select name="solar_current_scale">
+          <option value="0.01">0.01 (MPI 10kW default)</option>
+          <option value="0.1">0.1 (alternate firmware)</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" name="enabled" checked style="width:auto"> Enabled
+      </label>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+      <button type="button" class="secondary" onclick="closeModal()">Cancel</button>
+      <button type="submit">Save Device</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="cfg-modal" class="wide">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+    <div>
+      <h3 id="cfg-title" style="margin:0">Device Configuration</h3>
+      <div id="cfg-subtitle" class="dev-meta"></div>
+    </div>
+    <button type="button" class="secondary" onclick="closeConfigModal()">Close</button>
+  </div>
+  <div id="cfg-body"></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px;padding-top:12px;border-top:1px solid var(--border)">
+    <span id="cfg-status" style="font-size:0.82rem;color:var(--muted)">No changes pending.</span>
+    <div style="display:flex;gap:8px">
+      <button type="button" class="secondary" onclick="resetConfigForm()">Reset</button>
+      <button type="button" id="btn-apply-cfg" disabled onclick="applyConfigForm()">Apply Changes</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="ha-modal" class="wide">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+    <div>
+      <h3 id="ha-title" style="margin:0">Home Assistant &amp; Automation Endpoints</h3>
+      <div id="ha-subtitle" class="dev-meta"></div>
+    </div>
+    <button type="button" class="secondary" onclick="document.getElementById('ha-modal').close()">Close</button>
+  </div>
+  <div id="ha-body"></div>
+</dialog>
+
+<script>
+let state = { mqtt_connected: false, mqtt_host: "", topic_prefix: "hasapp", drivers: [], ports: [], devices: {} };
+
+async function loadInitial() {
+  const res = await fetch("./api/status");
+  const data = await res.json();
+  state.mqtt_connected = data.mqtt_connected;
+  state.mqtt_host = data.mqtt_host || "";
+  state.topic_prefix = data.topic_prefix || "hasapp";
+  state.drivers = data.drivers || [];
+  state.ports = data.ports || [];
+  state.devices = {};
+  for (const d of (data.devices || [])) state.devices[d.config.id] = d;
+  populateFormOptions();
+  render();
+  connectSSE();
+}
+
+function connectSSE() {
+  const es = new EventSource("./api/events");
+  es.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "removed") {
+      delete state.devices[msg.device_id];
+    } else if (msg.snapshot) {
+      state.devices[msg.device_id] = msg.snapshot;
+    }
+    render();
+  };
+}
+
+function populateFormOptions() {
+  const sel = document.getElementById("driver-select");
+  sel.innerHTML = state.drivers.map(d =>
+    `<option value="${d.id}">${d.name} [${d.category}]</option>`
+  ).join("");
+  const dl = document.getElementById("port-list");
+  dl.innerHTML = state.ports.map(p =>
+    `<option value="${p.path}">${p.label}</option>`
+  ).join("");
+}
+
+async function refreshPorts() {
+  const res = await fetch("./api/ports");
+  state.ports = await res.json();
+  populateFormOptions();
+}
+
+async function runAutoDetect() {
+  const btn = document.getElementById("btn-autodetect");
+  const box = document.getElementById("probe-results");
+  btn.disabled = true;
+  btn.textContent = "Scanning...";
+  box.innerHTML = `<div class="card">Probing unused serial &amp; USB-HID ports across supported protocols...</div>`;
+  try {
+    const res = await fetch("./api/ports/probe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    const data = await res.json();
+    const matches = data.matches || [];
+    if (matches.length === 0) {
+      box.innerHTML = `<div class="card" style="display:flex;justify-content:space-between;align-items:center">
+        <span style="color:var(--muted)">No new devices auto-detected on idle serial/USB ports.</span>
+        <button class="secondary" onclick="document.getElementById('probe-results').innerHTML=''">Dismiss</button>
+      </div>`;
+      return;
+    }
+    window.__probeMatches = matches;
+    box.innerHTML = `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <strong>Detected Devices (${matches.length})</strong>
+        <button class="secondary" onclick="document.getElementById('probe-results').innerHTML=''">Dismiss</button>
+      </div>
+      <div class="grid">${matches.map((m, i) => `
+        <div class="metric" style="display:flex;flex-direction:column;gap:6px">
+          <div style="font-weight:600">${m.driver_name}</div>
+          <div class="label">${m.connection_type.toUpperCase()} ${m.port}${m.baud_rate ? " · " + m.baud_rate + " baud" : ""}${m.info?.serial_number ? " · S/N " + m.info.serial_number : ""}</div>
+          <button style="margin-top:auto" onclick="openModalFromProbe(${i})">Configure</button>
+        </div>`).join("")}
+      </div>
+    </div>`;
+  } catch (err) {
+    box.innerHTML = `<div class="err-banner">Auto-detect failed: ${err}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Auto-Detect";
+  }
+}
+
+function openModalFromProbe(idx) {
+  const m = (window.__probeMatches || [])[idx];
+  if (!m) return;
+  openModal();
+  const f = document.getElementById("dev-form");
+  const slug = (m.driver_id + "_" + (m.info?.serial_number || "1")).toLowerCase().replace(/[^a-z0-9_-]+/g, "_").slice(0, 48);
+  f.id.value = slug;
+  f.name.value = m.info?.model || m.driver_name;
+  f.driver.value = m.driver_id;
+  f.conn_type.value = m.connection_type;
+  f.address.value = m.port;
+  if (m.baud_rate) f.baud_rate.value = m.baud_rate;
+  f.slave_id.value = m.slave_id ?? 0;
+  onConnTypeChange();
+}
+
+async function probeSelectedPort() {
+  const f = document.getElementById("dev-form");
+  const port = f.address.value.trim();
+  if (!port) { alert("Select or enter a port path first."); return; }
+  const btn = document.getElementById("btn-probe-port");
+  btn.disabled = true;
+  btn.textContent = "Probing...";
+  try {
+    const res = await fetch("./api/ports/probe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ port })
+    });
+    const data = await res.json();
+    const m = (data.matches || [])[0];
+    if (!m) { alert("No supported protocol responded on " + port); return; }
+    f.driver.value = m.driver_id;
+    f.conn_type.value = m.connection_type;
+    if (m.baud_rate) f.baud_rate.value = m.baud_rate;
+    f.slave_id.value = m.slave_id ?? 0;
+    if (!f.name.value) f.name.value = m.info?.model || m.driver_name;
+    if (!f.id.value) f.id.value = m.driver_id;
+    onConnTypeChange();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Probe Port";
+  }
+}
+
+function onDriverChange() {
+  const id = document.getElementById("driver-select").value;
+  const meta = state.drivers.find(d => d.id === id);
+  if (!meta) return;
+  const f = document.getElementById("dev-form");
+  const connSel = document.getElementById("conn-type");
+  const labels = { serial: "Serial (RS485 / RS232 / USB)", tcp: "Modbus TCP (host:port)", hidraw: "USB-HID (/dev/hidraw*)" };
+  const supported = meta.supported_connections || ["serial"];
+  const prev = connSel.value;
+  connSel.innerHTML = supported.map(t => `<option value="${t}">${labels[t] || t}</option>`).join("");
+  if (supported.includes(prev)) connSel.value = prev;
+
+  if (meta.default_baud !== undefined) f.baud_rate.value = meta.default_baud;
+  if (meta.default_slave_id !== undefined) f.slave_id.value = meta.default_slave_id;
+  document.getElementById("pi17-opts").style.display = (meta.id === "voltronic_pi17") ? "" : "none";
+  onConnTypeChange();
+}
+
+function onConnTypeChange() {
+  const t = document.getElementById("conn-type").value;
+  const addr = document.getElementById("addr-input");
+  const id = document.getElementById("driver-select").value;
+  const meta = state.drivers.find(d => d.id === id);
+  addr.placeholder = t === "tcp" ? "192.168.1.50:502" : (t === "hidraw" ? "/dev/hidraw0" : "/dev/serial/by-id/...");
+  document.getElementById("field-baud").style.display = (t === "serial") ? "" : "none";
+  const usesSlave = meta && (meta.default_slave_id !== undefined || meta.id === "seplos_rs485" || t === "tcp");
+  document.getElementById("field-slave").style.display = usesSlave ? "" : "none";
+}
+
+function openModal(existingId) {
+  const dlg = document.getElementById("dev-modal");
+  const f = document.getElementById("dev-form");
+  f.reset();
+  if (existingId && state.devices[existingId]) {
+    const c = state.devices[existingId].config;
+    document.getElementById("modal-title").textContent = "Edit Device";
+    f.id.value = c.id;
+    f.id.readOnly = true;
+    f.name.value = c.name;
+    f.driver.value = c.driver;
+    f.conn_type.value = c.connection.type;
+    f.address.value = c.connection.address;
+    f.baud_rate.value = c.connection.baud_rate || 9600;
+    f.slave_id.value = c.connection.slave_id ?? 0;
+    f.poll_interval_sec.value = c.poll_interval_sec || 5;
+    f.enabled.checked = c.enabled;
+    f.socat_listen.value = (c.options && c.options.socat_listen) || "";
+    f.solar_current_scale.value = String((c.options && c.options.solar_current_scale) || "0.01");
+    onDriverChange();
+    f.conn_type.value = c.connection.type;
+  } else {
+    document.getElementById("modal-title").textContent = "Add Device";
+    f.id.readOnly = false;
+    onDriverChange();
+  }
+  onConnTypeChange();
+  dlg.showModal();
+}
+
+function closeModal() {
+  document.getElementById("dev-modal").close();
+}
+
+async function saveDevice(ev) {
+  ev.preventDefault();
+  const f = ev.target;
+  const options = {};
+  if (f.driver.value === "voltronic_pi17") {
+    if (f.socat_listen.value.trim()) options.socat_listen = f.socat_listen.value.trim();
+    options.solar_current_scale = parseFloat(f.solar_current_scale.value) || 0.01;
+  }
+  const payload = {
+    id: f.id.value.trim(),
+    name: f.name.value.trim(),
+    driver: f.driver.value,
+    enabled: f.enabled.checked,
+    poll_interval_sec: parseInt(f.poll_interval_sec.value, 10) || 5,
+    options,
+    connection: {
+      type: f.conn_type.value,
+      address: f.address.value.trim(),
+      baud_rate: parseInt(f.baud_rate.value, 10) || 9600,
+      slave_id: Number.isNaN(parseInt(f.slave_id.value, 10)) ? 0 : parseInt(f.slave_id.value, 10)
+    }
+  };
+  const res = await fetch("./api/devices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) {
+    alert("Save failed: " + await res.text());
+    return;
+  }
+  closeModal();
+}
+
+async function deleteDevice(id) {
+  if (!confirm(`Delete device "${id}"?`)) return;
+  const res = await fetch(`./api/devices/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) alert("Delete failed: " + await res.text());
+}
+
+async function writeEntity(devId, entityId, value) {
+  const res = await fetch(`./api/devices/${encodeURIComponent(devId)}/write`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ entity_id: entityId, value })
+  });
+  if (!res.ok) alert("Write failed: " + await res.text());
+}
+
+let cfgState = { devId: null, original: {}, draft: {}, results: {} };
+
+function openConfigModal(devId) {
+  const d = state.devices[devId];
+  if (!d) return;
+  cfgState = { devId, original: {}, draft: {}, results: {} };
+  const controls = (d.entities || []).filter(e => e.writable);
+  for (const e of controls) {
+    const cur = (d.values || {})[e.id];
+    cfgState.original[e.id] = cur;
+    cfgState.draft[e.id] = cur;
+  }
+  document.getElementById("cfg-title").textContent = `${d.config.name} — Parameter Settings`;
+  document.getElementById("cfg-subtitle").textContent =
+    `${d.info?.manufacturer || ""} · ${d.info?.model || d.config.driver}${d.info?.serial_number ? " · S/N " + d.info.serial_number : ""}`;
+  renderConfigModal();
+  document.getElementById("cfg-modal").showModal();
+}
+
+function closeConfigModal() {
+  document.getElementById("cfg-modal").close();
+  cfgState.devId = null;
+}
+
+function resetConfigForm() {
+  cfgState.draft = { ...cfgState.original };
+  cfgState.results = {};
+  renderConfigModal();
+}
+
+function getDirtyChanges() {
+  const dirty = {};
+  for (const [k, v] of Object.entries(cfgState.draft)) {
+    if (String(v ?? "") !== String(cfgState.original[k] ?? "") && v !== undefined && v !== "") {
+      dirty[k] = v;
+    }
+  }
+  return dirty;
+}
+
+function onCfgInput(entityId, value) {
+  cfgState.draft[entityId] = value;
+  delete cfgState.results[entityId];
+  renderConfigModal();
+}
+
+function renderConfigModal() {
+  const d = state.devices[cfgState.devId];
+  if (!d) return;
+  const controls = (d.entities || []).filter(e => e.writable);
+  const sections = new Map();
+  for (const e of controls) {
+    const sec = e.section || "General Settings";
+    if (!sections.has(sec)) sections.set(sec, []);
+    sections.get(sec).push(e);
+  }
+
+  const dirty = getDirtyChanges();
+  const body = document.getElementById("cfg-body");
+  let html = "";
+  for (const [secName, items] of sections.entries()) {
+    html += `<div class="cfg-section"><h4>${secName}</h4>`;
+    for (const e of items) {
+      const cur = cfgState.original[e.id];
+      const val = cfgState.draft[e.id];
+      const isDirty = Object.prototype.hasOwnProperty.call(dirty, e.id);
+      const res = cfgState.results[e.id];
+      let inputHTML = "";
+      if (e.component === "button") {
+        inputHTML = `<button type="button" class="secondary" onclick="writeEntity('${cfgState.devId}','${e.id}','PRESS')">Trigger</button>`;
+      } else if (e.component === "switch") {
+        const on = val === true || val === "ON" || val === "true";
+        inputHTML = `<label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" ${on ? "checked" : ""} style="width:auto" onchange="onCfgInput('${e.id}', this.checked)">
+          <span>${on ? "Enabled (ON)" : "Disabled (OFF)"}</span>
+        </label>`;
+      } else if (e.component === "select") {
+        const opts = (e.options || []).map(o => `<option value="${o}" ${val === o ? "selected" : ""}>${o}</option>`).join("");
+        inputHTML = `<select onchange="onCfgInput('${e.id}', this.value)">${opts}</select>`;
+      } else if (e.component === "text") {
+        inputHTML = `<input type="text" ${e.pattern ? `pattern="${e.pattern}"` : ""} value="${val ?? ""}" onchange="onCfgInput('${e.id}', this.value)">`;
+      } else {
+        inputHTML = `<div class="ctrl-row">
+          <input type="number" min="${e.min}" max="${e.max}" step="${e.step || 1}" value="${val ?? ""}" onchange="onCfgInput('${e.id}', this.value)">
+          ${e.unit ? `<span style="font-size:0.8rem;color:var(--muted);white-space:nowrap">${e.unit}</span>` : ""}
+        </div>`;
+      }
+      const rangeHint = (e.component === "number" && e.max > e.min) ? ` · Range: ${e.min}–${e.max}${e.unit ? " " + e.unit : ""}` : "";
+      const curDisp = cur === undefined || cur === null ? "—" : `${cur}${e.unit ? " " + e.unit : ""}`;
+      const resHTML = res ? (res.ok ? `<div class="cfg-msg-ok">Applied</div>` : `<div class="cfg-msg-err">${res.err}</div>`) : "";
+
+      html += `<div class="cfg-row ${isDirty ? "dirty" : ""}">
+        <div>
+          <div style="font-weight:600;font-size:0.9rem">${e.name}</div>
+          ${e.description ? `<div class="cfg-desc">${e.description}</div>` : ""}
+          <div class="cfg-cur">Current: ${curDisp}${rangeHint}</div>
+          ${resHTML}
+        </div>
+        <div>${inputHTML}</div>
+      </div>`;
+    }
+    html += `</div>`;
+  }
+  body.innerHTML = html;
+
+  const count = Object.keys(dirty).length;
+  const btn = document.getElementById("btn-apply-cfg");
+  btn.disabled = count === 0;
+  btn.textContent = count > 0 ? `Apply Changes (${count})` : "Apply Changes";
+  document.getElementById("cfg-status").textContent = count > 0 ? `${count} setting(s) modified.` : "No changes pending.";
+}
+
+async function applyConfigForm() {
+  const d = state.devices[cfgState.devId];
+  if (!d) return;
+  const dirty = getDirtyChanges();
+  const keys = Object.keys(dirty);
+  if (keys.length === 0) return;
+
+  const risky = (d.entities || []).filter(e => e.requires_confirm && Object.prototype.hasOwnProperty.call(dirty, e.id));
+  if (risky.length > 0) {
+    const names = risky.map(e => e.name).join(", ");
+    if (!confirm(`Warning: modifying ${names} can disconnect battery power. Continue?`)) return;
+  }
+
+  const btn = document.getElementById("btn-apply-cfg");
+  btn.disabled = true;
+  btn.textContent = "Applying...";
+  try {
+    const res = await fetch(`./api/devices/${encodeURIComponent(cfgState.devId)}/config`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ changes: dirty })
+    });
+    const data = await res.json();
+    for (const k of (data.applied || [])) {
+      cfgState.original[k] = dirty[k];
+      cfgState.results[k] = { ok: true };
+    }
+    for (const [k, msg] of Object.entries(data.errors || {})) {
+      cfgState.results[k] = { ok: false, err: msg };
+    }
+    renderConfigModal();
+  } catch (err) {
+    alert("Apply failed: " + err);
+    renderConfigModal();
+  }
+}
+
+async function forcePoll(id) {
+  const res = await fetch(`./api/devices/${encodeURIComponent(id)}/poll`, { method: "POST" });
+  if (!res.ok) alert("Poll failed: " + await res.text());
+}
+
+function openHAEndpointsModal(devId) {
+  const d = state.devices[devId];
+  if (!d) return;
+  const pfx = state.topic_prefix || "hasapp";
+  document.getElementById("ha-title").textContent = `${d.config.name} — HA & Automation Endpoints`;
+  document.getElementById("ha-subtitle").textContent =
+    `MQTT State: ${pfx}/${devId}/state · REST Device: GET /api/devices/${devId} · Force Poll: POST /api/devices/${devId}/poll`;
+
+  const rows = (d.entities || []).map(e => {
+    const mode = e.writable ? `<span class="badge rw">R/W</span>` : `<span class="badge ro">R</span>`;
+    const haId = `${e.component}.${devId}_${e.id}`;
+    const mqttCmd = e.writable ? `<div style="margin-top:3px">CMD: <span class="ep-code">${pfx}/${devId}/set/${e.id}</span></div>` : "";
+    const restUrl = `${e.writable ? "GET/PUT" : "GET"} <span class="ep-code">/api/devices/${devId}/entities/${e.id}</span>`;
+    return `<tr>
+      <td><strong>${e.name}</strong><div class="cfg-desc">${e.section || e.entity_category || "telemetry"}</div></td>
+      <td>${mode}</td>
+      <td><span class="ep-code">${haId}</span></td>
+      <td><div>STATE: <span class="ep-code">${pfx}/${devId}/state</span> (<code>.${e.id}</code>)</div>${mqttCmd}</td>
+      <td>${restUrl}</td>
+    </tr>`;
+  }).join("");
+
+  document.getElementById("ha-body").innerHTML = `<table class="ep-table">
+    <thead><tr><th>Entity</th><th>Mode</th><th>HA Entity ID</th><th>MQTT Topics</th><th>REST API</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+  document.getElementById("ha-modal").showModal();
+}
+
+function render() {
+  const dot = document.getElementById("mqtt-dot");
+  const lbl = document.getElementById("mqtt-label");
+  dot.className = "dot " + (state.mqtt_connected ? "ok" : (state.mqtt_host ? "err" : ""));
+  lbl.textContent = state.mqtt_connected ? `MQTT: ${state.mqtt_host}` : (state.mqtt_host ? `MQTT disconnected` : "MQTT not configured");
+
+  const container = document.getElementById("devices");
+  const list = Object.values(state.devices).sort((a, b) => a.config.id.localeCompare(b.config.id));
+  if (list.length === 0) {
+    container.innerHTML = `<div class="card empty">No devices configured yet. Click <strong>+ Add Device</strong> to connect an inverter or battery BMS.</div>`;
+    return;
+  }
+
+  container.innerHTML = list.map(d => {
+    const c = d.config;
+    const vals = d.values || {};
+    const sensors = (d.entities || []).filter(e => !e.writable && e.entity_category !== "diagnostic");
+    const diags = (d.entities || []).filter(e => !e.writable && e.entity_category === "diagnostic");
+    const controls = (d.entities || []).filter(e => e.writable);
+    const statusDot = d.online ? "ok" : (c.enabled ? "err" : "");
+    const statusText = d.online ? "Online" : (c.enabled ? "Offline" : "Disabled");
+    const lastPoll = d.last_poll ? new Date(d.last_poll).toLocaleTimeString() : "never";
+
+    const fmtMetric = (e) => {
+      const v = vals[e.id];
+      const disp = (v === undefined || v === null) ? "—" : (typeof v === "boolean" ? (v ? "ON" : "OFF") : `${v}${e.unit ? " " + e.unit : ""}`);
+      return `<div class="metric"><div class="label">${e.name}</div><div class="val">${disp}</div></div>`;
+    };
+    const sensorHTML = sensors.map(fmtMetric).join("");
+    const diagHTML = diags.length ? `<details class="diag"><summary>Diagnostics (${diags.length})</summary><div class="grid" style="margin-top:8px">${diags.map(fmtMetric).join("")}</div></details>` : "";
+
+    return `<div class="card">
+      <div class="dev-head">
+        <div>
+          <div class="dev-title"><span class="dot ${statusDot}"></span>${c.name} <span class="pill">${statusText}</span></div>
+          <div class="dev-meta">ID: ${c.id} · Driver: ${c.driver} · ${c.connection.type.toUpperCase()} ${c.connection.address}${d.info?.serial_number ? " · S/N: " + d.info.serial_number : ""}${d.info?.firmware_version ? " · FW: " + d.info.firmware_version : ""} · Last poll: ${lastPoll}</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${controls.length ? `<button onclick="openConfigModal('${c.id}')">Configure Settings (${controls.length})</button>` : ""}
+          <button class="secondary" onclick="openHAEndpointsModal('${c.id}')">HA Endpoints</button>
+          <button class="secondary" onclick="forcePoll('${c.id}')">Poll Now</button>
+          <button class="secondary" onclick="openModal('${c.id}')">Edit</button>
+          <button class="danger" onclick="deleteDevice('${c.id}')">Delete</button>
+        </div>
+      </div>
+      ${d.last_error ? `<div class="err-banner">${d.last_error}</div>` : ""}
+      <div class="grid">${sensorHTML}</div>
+      ${diagHTML}
+    </div>`;
+  }).join("");
+}
+
+loadInitial();
+</script>
+</body>
+</html>

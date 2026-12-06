@@ -1,0 +1,5 @@
+/hasapp-bin
+/bin/
+*.test
+*.out
+.DS_Store
